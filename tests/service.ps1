@@ -75,5 +75,39 @@ $proc = Start-TestMonitor
 try {
     $d=Invoke-MonitorRequest @{op='status'}
     Assert-Monitor (!$d.linked -and !$d.stream -and $d.frames -eq 0) 'disconnected remains idle after restart'
+    Assert-Monitor ($d.gameClock) 'backend advertises top-bar clock support'
+    $pref=Invoke-MonitorRequest @{op='prefs';interval=5000}
+    $timer=[Diagnostics.Stopwatch]::StartNew()
+    do {
+        Start-Sleep -Milliseconds 50
+        $current=Invoke-MonitorRequest @{op='status'}
+    } until ($current.tick -gt $pref.tick -or $timer.ElapsedMilliseconds -gt 3000)
+    Assert-Monitor ($current.tick -gt $pref.tick) 'five-second sample period applied'
+    $clock=@{theme=16;rotation=0;gameClock=@{date=$true;weekday=$true;year=$true;seconds=$true};
+             items=@(@{metric='clock';slot=0;style=5;x=0;y=0;w=320;h=22})}
+    $start=Invoke-MonitorRequest @{op='push';pages=@($clock)}
+    Assert-Monitor ($start.stream -and $start.display.pages[0].gameClock.year) 'commit clock settings'
+    Start-Sleep -Milliseconds 2250
+    $live=Invoke-MonitorRequest @{op='status'}
+    Assert-Monitor ($live.tick -eq $start.tick -and $live.frames -ge ($start.frames+2)) 'clock frames advance independently of telemetry'
+    $clock.gameClock.seconds=$false
+    $minute=[DateTime]::Now.Minute
+    $silent=Invoke-MonitorRequest @{op='push';pages=@($clock)}
+    Start-Sleep -Milliseconds 1220
+    $end=Invoke-MonitorRequest @{op='status'}
+    $boundary=if ($minute -ne [DateTime]::Now.Minute) { 1 } else { 0 }
+    Assert-Monitor ($end.tick -eq $silent.tick -and $end.frames -le ($silent.frames+$boundary)) 'seconds disabled stops per-second frames'
+} finally { Stop-TestMonitor $proc }
+$proc = Start-TestMonitor
+try {
+    $saved=Invoke-MonitorRequest @{op='status'}
+    $options=$saved.display.pages[0].gameClock
+    Assert-Monitor ($saved.stream -and $options.date -and $options.weekday -and $options.year -and !$options.seconds) 'clock options survive service restart'
+    $clock.gameClock.seconds=$true
+    $started=Invoke-MonitorRequest @{op='push';pages=@($clock)}
+    $stopped=Invoke-MonitorRequest @{op='disconnect'}
+    Start-Sleep -Milliseconds 1200
+    $idle=Invoke-MonitorRequest @{op='status'}
+    Assert-Monitor (!$idle.stream -and !$idle.linked -and $idle.frames -eq $stopped.frames) 'clock cannot reconnect a disconnected screen'
 } finally { Stop-TestMonitor $proc }
 if (Test-Path -LiteralPath $profileFile) { Remove-Item -LiteralPath $profileFile -Force }

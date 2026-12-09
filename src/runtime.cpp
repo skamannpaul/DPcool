@@ -62,6 +62,7 @@ class Runtime {
     bool enabled = false, resume = true, fallback = false, stopped = false, hardwareEnabled = true;
     int shown = 0, interval = 1000;
     qint64 frame = 0, sampleId = 0;
+    QDateTime lastSent;
     bool lastOk = false;
     QString lastError;
     void preferences(const QJsonObject &o) {
@@ -112,16 +113,18 @@ class Runtime {
             enabled = resume && !stopped;
         }
     }
-    bool send(const Display &display, int index) {
+    bool send(const Display &display, int index, const QDateTime &now) {
         if (readOnly || index < 0 || index >= display.pages.size() || values.isEmpty())
             return false;
         const auto &p = display.pages.at(index);
-        auto image = toPanel(render(p, values, history), p.rotation);
+        auto image = toPanel(render(p, values, history, now), p.rotation);
         lastOk = false;
         lastError.clear();
         device.send(image, display.light, frame + 1);
-        if (lastOk)
+        if (lastOk) {
+            lastSent = now;
             ++frame;
+        }
         return lastOk;
     }
     void sample(const QJsonObject &input) {
@@ -168,7 +171,13 @@ class Runtime {
         const bool nextPage =
             slide.isValid() && active.pages.size() > 1 && slide.elapsed() >= active.period * 1000;
         const int index = nextPage ? (shown + 1) % int(active.pages.size()) : shown;
-        if (send(active, index)) {
+        const auto now = QDateTime::currentDateTime();
+        const auto &page = active.pages.at(index);
+        // A clock-only frame may already have gone out at this second boundary.
+        if (!nextPage && lastOk && linked && interval >= 1000 && page.clock.seconds && page.hasGameClock() &&
+            lastSent.toSecsSinceEpoch() == now.toSecsSinceEpoch())
+            return;
+        if (send(active, index, now)) {
             if (!slide.isValid() || nextPage)
                 slide.start();
             shown = index;
@@ -177,6 +186,22 @@ class Runtime {
     }
 
   public:
+    // Called only on the host's main thread. Never take a sensor sample, advance the
+    // playlist or reopen the device for a clock update.
+    int clockDelay() {
+        if (!enabled || readOnly || !linked || busy || !found || !lastOk || active.pages.isEmpty())
+            return 0;
+        const auto &page = active.pages.at(shown);
+        if (!page.hasGameClock())
+            return 0;
+        const auto now = QDateTime::currentDateTime();
+        const auto t = now.time(), prior = lastSent.time();
+        const bool changed = now.date() != lastSent.date() || t.hour() != prior.hour() ||
+                             t.minute() != prior.minute() || (page.clock.seconds && t.second() != prior.second());
+        if (changed && !send(active, shown, now))
+            return 0;
+        return page.clock.nextDelay(t);
+    }
     Runtime(int mode, const QString &path) : device(mode == 2), file(path), mock(mode == 2), readOnly(mode == 1) {
         QObject::connect(&device, &Device::status, &device,
                          [this](bool present, bool occupied, bool connected, const QString &text) {
@@ -230,7 +255,7 @@ class Runtime {
                 error = "页面布局无效、没有可见组件或轮播超过 256 页";
             else if (values.isEmpty())
                 error = "传感器尚未就绪";
-            else if (!send(next, 0))
+            else if (!send(next, 0, QDateTime::currentDateTime()))
                 error = lastError.isEmpty() ? "未能发送首帧" : lastError;
             else {
                 active = next;
@@ -252,6 +277,7 @@ class Runtime {
         result["origins"] = origins;
         result["source"] = source;
         result["gameLayouts"] = true;
+        result["gameClock"] = true;
         result["frameStatus"] = frameStatus;
         result["info"] = info;
         result["fans"] = hardware["fans"].toArray();
@@ -312,6 +338,10 @@ extern "C" __declspec(dllexport) int dpExchange(const char *input, int length, i
         return -1;
     std::memcpy(output, result.constData(), size_t(result.size()));
     return int(result.size());
+}
+
+extern "C" __declspec(dllexport) int dpClockDelay() {
+    return dp::engine ? dp::engine->clockDelay() : 0;
 }
 
 extern "C" __declspec(dllexport) void dpStop() {

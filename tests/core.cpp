@@ -131,6 +131,147 @@ class Checks : public QObject {
             w.record(now += 10000);
         QCOMPARE(w.readings(now).value("game.low"), 100.);
     }
+    void clockFormatsAndRollover() {
+        const QDateTime end(QDate(2026, 12, 31), QTime(23, 59, 59, 990));
+        const auto midnight = end.addMSecs(10);
+        GameClock clock{true, true, true, true};
+        const auto last = clock.text(end), first = clock.text(midnight);
+        QCOMPARE(last.date, QString("2026-12-31"));
+        QCOMPARE(last.weekday, QString("周四"));
+        QCOMPARE(last.time + last.seconds, QString("23:59:59"));
+        QCOMPARE(first.date, QString("2027-01-01"));
+        QCOMPARE(first.weekday, QString("周五"));
+        QCOMPARE(first.time + first.seconds, QString("00:00:00"));
+        QCOMPARE(clock.nextDelay(end.time()), 10);
+        QCOMPARE(clock.nextDelay(midnight.time()), 1000);
+        clock.year = clock.seconds = false;
+        QCOMPARE(clock.nextDelay(QTime(5, 3, 10, 200)), 49800);
+        QCOMPARE(clock.text(QDateTime(QDate(2028, 2, 29), QTime(0, 0))).date, QString("02-29"));
+        QCOMPARE(clock.text(QDateTime(QDate(2026, 12, 13), QTime(0, 0))).weekday, QString("周日"));
+
+        const auto values = example(0);
+        const QDateTime fixed(QDate(2026, 12, 9), QTime(18, 41, 8));
+        for (int theme : {GameVram, GameFps, GameHardware}) {
+            for (int angle : {0, 90, 180, 270}) {
+                auto page = preset(theme, angle);
+                QVERIFY(page.hasGameClock());
+                QVERIFY(page.clock.date && page.clock.weekday && page.clock.seconds && !page.clock.year);
+                // Isolate the header from glyph caching and antialiasing in unrelated hardware readings.
+                page.items.resize(1);
+                const auto header = page.items.first().box;
+                const auto body = QRect(0, header.height(), page.size().width(),
+                                        page.size().height() - header.height());
+                QImage background(body.size(), QImage::Format_RGB16);
+                background.fill(QColor(page.night ? "#191b1b" : "#f4f4f0"));
+                QSet<QByteArray> headers;
+                for (int mask = 0; mask < 16; ++mask) {
+                    page.clock = {bool(mask & 1), bool(mask & 2), bool(mask & 4), bool(mask & 8)};
+                    auto restored = Page::load(page.json());
+                    QVERIFY(restored && *restored == page);
+                    auto image = render(page, values, {}, fixed);
+                    QCOMPARE(image.copy(body), background);
+                    QCOMPARE(toPanel(image, angle).size(), QSize(320, 240));
+                    QCOMPARE(image != render(page, values, {}, fixed.addSecs(1)), page.clock.seconds);
+                    QCOMPARE(image != render(page, values, {}, fixed.addDays(1)), page.clock.date || page.clock.weekday);
+                    QCOMPARE(image != render(page, values, {}, fixed.addDays(7)), page.clock.date);
+                    headers.insert(QByteArray(reinterpret_cast<const char *>(image.constBits()),
+                                              header.height() * image.bytesPerLine()));
+                }
+                // Date off, short or full, independently of weekday and seconds.
+                QCOMPARE(headers.size(), 12);
+                page.items.first().hidden = true;
+                QVERIFY(!page.hasGameClock());
+                auto hidden = page;
+                hidden.clock = {};
+                QVERIFY(page.sameDisplay(hidden));
+                QCOMPARE(render(page, values, {}, fixed), render(page, values, {}, midnight));
+            }
+        }
+        auto invalid = preset(GameFps).json();
+        invalid["gameClock"] = QJsonObject{{"seconds", 5}};
+        QVERIFY(!Page::load(invalid));
+        invalid["gameClock"] = 1;
+        QVERIFY(!Page::load(invalid));
+        QVERIFY(!preset(ClockFace).hasGameClock());
+        QVERIFY(!preset(ClockFace).json().contains("gameClock"));
+    }
+    void clockEditingAndMigration() {
+        QTemporaryDir dir;
+        const auto file = dir.filePath("old.json");
+        QJsonArray pages;
+        for (int i = 0; i < ThemeCount; ++i) {
+            auto page = preset(i);
+            if (i == GameVram)
+                page.items[1].label = "我的显存";
+            auto json = page.json();
+            json.remove("gameClock");
+            pages.append(json);
+        }
+        auto custom = pages.at(GameFps).toObject();
+        custom["name"] = "旧副本";
+        pages.append(custom);
+        QFile f(file);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(QJsonDocument(QJsonObject{{"version", 2}, {"active", int(GameFps)}, {"drafts", pages},
+                                         {"applied", QJsonArray{pages.at(GameFps)}}}).toJson());
+        f.close();
+        {
+            Studio s(true, file);
+            QVERIFY(s.draft().clock.extended());
+            s.action("inspect");
+            QVERIFY(!s.view().clock.extended());
+            s.change("clockSeconds", true);
+            QVERIFY(!s.view().clock.seconds);
+            s.action("draft");
+            s.change("clockSeconds", false);
+            s.change("clockYear", true);
+            s.change("clockWeekday", false);
+            s.change("angle", 90);
+            QCOMPARE(s.draft().items, preset(GameFps, 90).items);
+            QVERIFY(s.draft().clock.year && !s.draft().clock.seconds && !s.draft().clock.weekday);
+            s.action("undo");
+            s.action("undo");
+            QVERIFY(s.draft().clock.weekday);
+            s.action("redo");
+            QVERIFY(!s.draft().clock.weekday);
+            s.choose(GameHardware);
+            QVERIFY(s.draft().clock.seconds && !s.draft().clock.year);
+            s.choose(GameVram);
+            QVERIFY(!s.draft().clock.extended());
+            QCOMPARE(s.draft().items.at(1).label, QString("我的显存"));
+            s.choose(ThemeCount);
+            QVERIFY(!s.draft().clock.extended());
+            s.choose(GameFps);
+            QVERIFY(s.copyTheme("带日期的副本"));
+            s.save();
+        }
+        Studio s(true, file);
+        QVERIFY(s.draft().clock.year && s.draft().clock.date && !s.draft().clock.seconds && !s.draft().clock.weekday);
+        s.change("clockSeconds", true);
+        s.choose(GameFps);
+        QVERIFY(!s.draft().clock.seconds);
+        s.change("clockYear", false);
+        s.change("clockDate", false);
+        QVERIFY(!s.ui()["dirty"].toBool());
+        s.change("clockWeekday", true);
+        QVERIFY(s.ui()["dirty"].toBool());
+    }
+    void clockPreviewWithoutSampling() {
+        Studio s(true);
+        s.choose(GameHardware);
+        QSignalSpy samples(&s, &Studio::readingsChanged);
+        const auto before = s.image();
+        QTRY_VERIFY_WITH_TIMEOUT(s.image() != before, 1900);
+        QCOMPARE(samples.size(), 0);
+        QCOMPARE(s.image(), render(s.view(), s.readings(), s.trends(), s.imageTime()));
+        s.layerAction(0, "visibility");
+        QVERIFY(!s.ui()["hasGameClock"].toBool());
+        s.action("undo");
+        s.moveLayer(0, 3);
+        QVERIFY(s.draft().hasGameClock());
+        s.change("style", Number);
+        QVERIFY(!s.draft().hasGameClock());
+    }
     void gameEditing() {
         QTemporaryDir tmp;
         const auto path = tmp.filePath("game.json");
@@ -158,7 +299,8 @@ class Checks : public QObject {
             QVERIFY(render(without, sample, {}) != render(p, sample, {}));
             auto reordered = p;
             reordered.items.move(1, 4);
-            QCOMPARE(render(reordered, sample, {}), render(p, sample, {}));
+            const auto now = QDateTime::currentDateTime();
+            QCOMPARE(render(reordered, sample, {}, now), render(p, sample, {}, now));
             auto extreme = sample;
             extreme["gpu.mem"] = 100;
             extreme["game.fps"] = 1024;
@@ -630,6 +772,7 @@ class Checks : public QObject {
         QVERIFY2(reply["stream"].toBool(), qPrintable(reply["error"].toString()));
         QCOMPARE(reply["display"].toObject()["pages"].toArray().size(), 1);
         QVERIFY(reply["gameLayouts"].toBool());
+        QVERIFY(reply["gameClock"].toBool());
         QJsonArray games;
         for (int t : {GameVram, GameFps, GameHardware})
             games.append(preset(t).json());

@@ -188,6 +188,41 @@ class LayerTests : public QObject {
         QTRY_VERIFY(studio.draft().night);
         studio.choose(VioletEight);
     }
+    void gameClockControls() {
+        for (int theme : {GameVram, GameFps, GameHardware}) {
+            studio.choose(theme);
+            studio.action("reset");
+            QTest::qWait(75);
+            QVERIFY(item("clockFormat") && item("clockFormat")->isEnabled());
+            click("clockDate");
+            QTRY_VERIFY(!studio.draft().clock.date);
+            QVERIFY(!item("clockFormat")->isEnabled());
+            click("clockDate");
+            click("clockWeekday");
+            click("clockSeconds");
+            QVERIFY(!studio.draft().clock.seconds && !studio.draft().clock.weekday);
+            QVERIFY(QMetaObject::invokeMethod(item("clockFormat"), "activated", Q_ARG(int, 1)));
+            QVERIFY(studio.draft().clock.year);
+            click("clockWeekday");
+            studio.select(-1);
+            if (theme == GameFps)
+                capture("clock-long");
+            click("clockSeconds");
+            studio.change("angle", 90);
+            QVERIFY(studio.draft().clock.seconds && studio.draft().clock.year);
+            if (theme == GameHardware) {
+                window->resize(940, 614);
+                capture("clock-portrait");
+                const auto *choice = item("clockFormat");
+                QVERIFY(choice);
+                QVERIFY(choice->mapToScene(choice->boundingRect().topRight()).x() <= window->width());
+                click("clockSeconds");
+                QVERIFY(!studio.draft().clock.seconds);
+            }
+        }
+        studio.choose(VioletEight);
+        QVERIFY(!item("clockDate") && !item("clockSeconds"));
+    }
     void emptyCanvas() {
         QVERIFY(item("apply")->isEnabled());
         for (int n = 0; n < 8; ++n) {

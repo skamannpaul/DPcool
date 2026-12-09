@@ -63,6 +63,9 @@ Studio::Studio(bool simulated, QString file, QObject *parent) : QObject(parent),
         message.clear();
         emit noticeChanged();
     });
+    clockTimer.setSingleShot(true);
+    clockTimer.setTimerType(Qt::PreciseTimer);
+    connect(&clockTimer, &QTimer::timeout, this, &Studio::redraw);
     redraw();
 }
 Studio::~Studio() {
@@ -153,6 +156,7 @@ void Studio::handleReply(const QJsonObject &r) {
         return;
     }
     gameSupport = r["gameLayouts"].toBool();
+    clockSupport = r["gameClock"].toBool();
     frameStatus = r["frameStatus"].toString();
     sensorInfo = r["warning"].toString();
     if (sensorInfo.isEmpty())
@@ -194,6 +198,7 @@ void Studio::handleReply(const QJsonObject &r) {
         }
         remoteTick = -1;
     }
+    const auto oldShown = shown;
     shown = qBound(0, r["shown"].toInt(), qMax(0, int(applied.size()) - 1));
     const auto stamp = r["tick"].toInteger();
     if (stamp != remoteTick) {
@@ -206,7 +211,7 @@ void Studio::handleReply(const QJsonObject &r) {
             if (findMetric(i.key()) && i.value().isDouble())
                 snapshot.values.insert(i.key(), i.value().toDouble());
         receive(snapshot);
-    } else if (op != "status")
+    } else if (op != "status" || (inspecting && oldShown != shown))
         redraw();
     emit changed();
 }
@@ -288,6 +293,11 @@ void Studio::push() {
             pending.clear();
             return;
         }
+        if (!demo && !clockSupport && p.hasGameClock() && p.clock.extended()) {
+            tell("请在设置 → 后台服务中更新服务后再推送顶栏日期、星期或秒数");
+            pending.clear();
+            return;
+        }
         if (!p.hasVisibleItems()) {
             tell("请为「" + p.title() + "」添加或显示至少一个组件");
             pending.clear();
@@ -343,7 +353,12 @@ void Studio::redraw() {
         framePreview = wantFrames;
         emit previewFrames(wantFrames);
     }
-    currentImage = render(view(), values, history);
+    renderedAt = QDateTime::currentDateTime();
+    if (view().hasGameClock())
+        clockTimer.start(view().clock.nextDelay(renderedAt.time()));
+    else
+        clockTimer.stop();
+    currentImage = render(view(), values, history, renderedAt);
     emit painted();
 }
 QImage Studio::thumb(int i) const {
@@ -447,6 +462,15 @@ QVariantMap Studio::ui() const {
             {"gameIds", QVariantList{int(GameVram), int(GameFps), int(GameHardware)}},
             {"night", p.night},
             {"vramAlert", p.vramAlert},
+            {"hasGameClock", p.hasGameClock()},
+            {"clockSelected", gameTheme(p.theme) && e.isGameClock()},
+            {"clockDate", p.clock.date},
+            {"clockWeekday", p.clock.weekday},
+            {"clockSeconds", p.clock.seconds},
+            {"clockYear", p.clock.year},
+            {"clockSupported", demo || (monitorOnline && clockSupport)},
+            {"clockUpdate", !demo && monitorOnline && gameSupport && !clockSupport &&
+                                p.hasGameClock() && p.clock.extended()},
             {"corner", corner},
             {"cornerMetric", cornerMetric},
             {"needsFrames", p.needsFrames()},
@@ -664,19 +688,21 @@ void Studio::change(QString key, QVariant arg) {
         next.night = arg.toBool();
     else if (key == "vramAlert" && gameTheme(next.theme))
         next.vramAlert = qBound(50, value, 100);
+    else if (key == "clockDate" && next.hasGameClock())
+        next.clock.date = arg.toBool();
+    else if (key == "clockWeekday" && next.hasGameClock())
+        next.clock.weekday = arg.toBool();
+    else if (key == "clockSeconds" && next.hasGameClock())
+        next.clock.seconds = arg.toBool();
+    else if (key == "clockYear" && next.hasGameClock())
+        next.clock.year = arg.toBool();
     else if (key == "angle" && value >= 0 && value <= 270 && !(value % 90)) {
         QSize old = next.size();
         next.rotation = value;
         if (old != next.size()) {
-            Page original = preset(page().theme, page().rotation);
-            original.name = page().name;
-            original.night = page().night;
-            original.vramAlert = page().vramAlert;
-            if (page() == original) {
-                next = preset(page().theme, value);
-                next.name = page().name;
-                next.night = page().night;
-                next.vramAlert = page().vramAlert;
+            if (page().items == preset(page().theme, page().rotation).items) {
+                // Only the template geometry changes. All per-page settings survive rotation.
+                next.items = preset(page().theme, value).items;
             } else
                 for (auto &e : next.items) {
                     double sx = double(next.size().width()) / old.width(), sy = 1. / sx;
@@ -949,6 +975,14 @@ void Studio::restore() {
             continue;
         if (parsed->name.isEmpty()) {
             if (i == parsed->theme) {
+                // Upgrade untouched factory drafts only. Never change a saved display or a custom layout.
+                if (gameTheme(i) && !a[i].toObject().contains("gameClock")) {
+                    const auto fresh = preset(i, parsed->rotation);
+                    auto legacy = fresh;
+                    legacy.clock = {};
+                    if (*parsed == legacy)
+                        parsed->clock = fresh.clock;
+                }
                 drafts[i] = *parsed;
                 restored[i] = i;
             }

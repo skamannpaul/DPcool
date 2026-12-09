@@ -227,6 +227,27 @@ Page preset(int t, int rot) {
     }
     return p;
 }
+ClockText GameClock::text(const QDateTime &local) const {
+    const auto day = local.date();
+    const auto time = local.time();
+    ClockText result;
+    if (date)
+        result.date = day.toString(year ? "yyyy-MM-dd" : "MM-dd");
+    if (weekday && day.isValid())
+        result.weekday = QStringLiteral("周") + QStringLiteral("一二三四五六日").at(day.dayOfWeek() - 1);
+    result.time = time.toString("HH:mm");
+    if (seconds)
+        result.seconds = time.toString(":ss");
+    return result;
+}
+int GameClock::nextDelay(const QTime &now) const {
+    return (seconds ? 1000 : (60 - now.second()) * 1000) - now.msec();
+}
+bool Page::hasGameClock() const {
+    return gameTheme(theme) && std::any_of(items.cbegin(), items.cend(), [](const Piece &e) {
+        return !e.hidden && e.isGameClock();
+    });
+}
 bool Page::needsFrames() const {
     return std::any_of(items.cbegin(), items.cend(),
                        [](const Piece &e) { return !e.hidden && e.key.startsWith("game."); });
@@ -237,7 +258,7 @@ bool Page::hasVisibleItems() const {
 
 bool Page::sameDisplay(const Page &other) const {
     if (theme != other.theme || rotation != other.rotation || name != other.name || night != other.night ||
-        vramAlert != other.vramAlert)
+        vramAlert != other.vramAlert || (clock != other.clock && hasGameClock()))
         return false;
     // Locking and edits to hidden widgets are local editor state.
     auto next = [](auto it, auto end) { return std::find_if(it, end, [](const Piece &e) { return !e.hidden; }); };
@@ -346,8 +367,12 @@ QJsonObject Page::json() const {
                                 {"mid", e.limits.mid},
                                 {"high", e.limits.high},
                                 {"peak", e.limits.peak}});
-    return {{"name", name},  {"theme", theme}, {"rotation", rotation},
-            {"items", list}, {"night", night}, {"vramAlert", vramAlert}};
+    QJsonObject page{{"name", name},  {"theme", theme}, {"rotation", rotation},
+                     {"items", list}, {"night", night}, {"vramAlert", vramAlert}};
+    if (gameTheme(theme))
+        page["gameClock"] = QJsonObject{{"date", clock.date}, {"weekday", clock.weekday},
+                                        {"seconds", clock.seconds}, {"year", clock.year}};
+    return page;
 }
 std::optional<Page> Page::load(const QJsonObject &o) {
     Page p{o["theme"].toInt(-1), o["rotation"].toInt(-1), {}};
@@ -359,6 +384,15 @@ std::optional<Page> Page::load(const QJsonObject &o) {
         p.vramAlert = o["vramAlert"].toInt(90);
         if (p.vramAlert < 50 || p.vramAlert > 100)
             return {};
+        if (o.contains("gameClock")) {
+            if (!o["gameClock"].isObject())
+                return {};
+            const auto c = o["gameClock"].toObject();
+            for (const auto *key : {"date", "weekday", "seconds", "year"})
+                if (c.contains(key) && !c[key].isBool())
+                    return {};
+            p.clock = {c["date"].toBool(), c["weekday"].toBool(), c["seconds"].toBool(), c["year"].toBool()};
+        }
     }
     p.name = o["name"].toString().simplified().left(24);
     const QJsonArray a = o["items"].toArray();

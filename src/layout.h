@@ -1,5 +1,6 @@
 #pragma once
 #include <QJsonObject>
+#include <QDateTime>
 #include <QRect>
 #include <QColor>
 #include <QHash>
@@ -61,7 +62,19 @@ struct Piece {
     PowerScale limits;
     bool hidden = false, locked = false;
     int slot = -1; // Stable template identity independent of layer order and position.
+    bool isGameClock() const { return slot == 0 && key == "clock" && style == Inline; }
     bool operator==(const Piece &) const = default;
+};
+struct ClockText {
+    QString date, weekday, time, seconds;
+};
+struct GameClock {
+    // 0.5.0 pages without this setting used only HH:mm.
+    bool date = false, weekday = false, seconds = false, year = false;
+    bool operator==(const GameClock &) const = default;
+    bool extended() const { return date || weekday || seconds; }
+    ClockText text(const QDateTime &local) const;
+    int nextDelay(const QTime &now) const;
 };
 struct Page {
     int theme = Violet;
@@ -70,8 +83,10 @@ struct Page {
     QString name;
     bool night = false;
     int vramAlert = 90;
+    GameClock clock;
     QString title() const;
     bool needsFrames() const;
+    bool hasGameClock() const;
     QSize size() const { return rotation % 180 == 0 ? QSize(320, 240) : QSize(240, 320); }
     bool operator==(const Page &) const = default;
     bool hasVisibleItems() const;

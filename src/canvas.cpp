@@ -62,7 +62,7 @@ void Canvas::paint(QPainter *p) {
         // Repaint the same layout at editor zoom so glyphs remain sharp.
         p->save();
         p->scale(width() / model->view().size().width(), height() / model->view().size().height());
-        drawPage(*p, model->view(), model->readings(), model->trends());
+        drawPage(*p, model->view(), model->readings(), model->trends(), model->imageTime());
         p->restore();
     } else
         p->drawImage(boundingRect(), mode == -1 ? model->image() : art);

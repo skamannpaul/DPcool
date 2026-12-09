@@ -14,6 +14,7 @@ class Studio : public QObject {
     Q_PROPERTY(QVariantMap ui READ ui NOTIFY changed)
     Q_PROPERTY(QVariantMap stats READ stats NOTIFY readingsChanged)
     Q_PROPERTY(QString notice READ notice NOTIFY noticeChanged)
+    Q_PROPERTY(QString clockReading READ clockReading NOTIFY painted)
   public:
     explicit Studio(bool demo = false, QString file = {}, QObject *parent = nullptr);
     ~Studio() override;
@@ -24,6 +25,10 @@ class Studio : public QObject {
     const Page &draft() const { return drafts[active]; }
     const Page &view() const { return inspecting && !applied.isEmpty() ? applied[shown] : draft(); }
     const QImage &image() const { return currentImage; }
+    const QDateTime &imageTime() const { return renderedAt; }
+    QString clockReading() const {
+        return renderedAt.time().toString(view().clock.seconds ? "HH:mm:ss" : "HH:mm");
+    }
     QImage thumb(int i) const;
     int selected() const { return selection; }
     bool locked() const { return inspecting; }
@@ -96,15 +101,16 @@ class Studio : public QObject {
     qint64 remoteTick = -1;
     QJsonObject origins;
     QString sensorInfo, pumpId, serviceNote, frameStatus;
-    bool gameSupport = true;
+    bool gameSupport = true, clockSupport = true;
     bool framePreview = false;
     QStringList pumpLabels{"自动识别"}, pumpIds{""};
     void handleReply(const QJsonObject &reply);
     Values values;
     History history;
     QImage currentImage;
+    QDateTime renderedAt;
     QThread usbThread, sensorThread;
-    QTimer periodic, refresh, saveWait, clearMessage;
+    QTimer periodic, refresh, saveWait, clearMessage, clockTimer;
     QElapsedTimer slideTime;
     int tick = 0;
     void sync(bool persist = false);

@@ -46,6 +46,8 @@ namespace DPcool {
         [DllImport("DPcoolRuntime.dll", CallingConvention=CallingConvention.Cdecl)]
         static extern int dpExchange(byte[] input, int size, int tick, [Out] byte[] output, int capacity, out int action);
         [DllImport("DPcoolRuntime.dll", CallingConvention=CallingConvention.Cdecl)]
+        static extern int dpClockDelay();
+        [DllImport("DPcoolRuntime.dll", CallingConvention=CallingConvention.Cdecl)]
         static extern void dpStop();
 
         public Host(string pipe, string path, int runMode, SecurityIdentifier sid, bool service = false) {
@@ -82,8 +84,12 @@ namespace DPcool {
                         }
                         next = clock.ElapsedMilliseconds + rate;
                     }
+                    // The display clock follows local wall time even with a 2 s or 5 s sample period.
+                    int clockDelay = dpClockDelay();
+                    int wait = Math.Max(1, Math.Min(200, (int)(next - clock.ElapsedMilliseconds)));
+                    if (clockDelay > 0) wait = Math.Min(wait, clockDelay);
                     Request req;
-                    if (!pending.TryTake(out req, Math.Max(1, Math.Min(200, (int)(next - clock.ElapsedMilliseconds))))) continue;
+                    if (!pending.TryTake(out req, wait)) continue;
                     if (!req.canceled) req.result = Exchange(req.input, false);
                     req.ready.Set();
                     if (finishLocal) Stop();

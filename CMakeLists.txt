@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.23)
-project(DPcool VERSION 0.5.0 LANGUAGES CXX)
+project(DPcool VERSION 0.5.1 LANGUAGES CXX)
 if(NOT WIN32 OR NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
   message(FATAL_ERROR "DPcool targets Windows x64 with MSVC.")
 endif()

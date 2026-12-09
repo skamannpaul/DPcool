@@ -1,6 +1,6 @@
 # DPcool 项目结构与使用指南
 
-**适用版本 0.5.0 · Windows x64 · DeepCool LM-Series · 320 × 240**
+**适用版本 0.5.1 · Windows x64 · DeepCool LM-Series · 320 × 240**
 
 DPcool 把机箱里的水冷屏变成一块实时监控面板。你在电脑上选择布局、调整组件并推送，后台负责采集数据和刷新屏幕。水冷屏只负责展示，所有操作都在电脑端完成。
 
@@ -49,6 +49,12 @@ DPcool 把机箱里的水冷屏变成一块实时监控面板。你在电脑上�
 4. 如果只显示一页，关闭“多页自动轮播”。退出官方程序后，点击 **推送到水冷屏** 或按 `Ctrl+Enter`。单独点“连接”只打开设备，不会提交草稿。
 5. 切到 **上次推送** 可查看已发送布局。回到“编辑预览”再改动时，草稿会自动保存，实屏继续使用上次成功推送的布局。要让新布局生效，再推送一次。
 
+**怎么调整顶栏时间**
+
+三套游戏布局默认按 `12-09 周三 18:41:08` 显示电脑本地时间。在右侧“游戏布局”中可以单独开关日期、星期、秒数，也可把日期切换为“年-月-日”。全部关闭后只保留时分。开启秒数时，后台会在每个整秒使用最新读数刷新时钟，传感器仍按原设置采样。即使把采集周期设为 5 秒，时钟也能逐秒更新。
+
+这些设置随主题和副本分别保存。竖屏会优先精简标题和装饰。顶栏被隐藏、删除，或改为其他参数、样式时，相关开关随之隐藏。编辑后需再次推送才能更新实屏。
+
 **如何选主题**
 
 | 关注点 | 推荐入口 | 屏幕重点 |
@@ -78,7 +84,7 @@ DPcool 把机箱里的水冷屏变成一块实时监控面板。你在电脑上�
 - **开机启动后台服务** 位于“后台服务”。服务首次安装后默认自动启动，也可以改为手动。
 - **启动时恢复上次推送** 决定后台重新启动后是否继续播放。手动点击“断开”会释放设备并保持停止，重新推送即可恢复。
 
-已经安装服务但将其停止后，编辑器会等待服务启动，避免另开进程争用设备。升级自 0.4 时，如果界面提示后台版本过旧，请在“后台服务”点击“更新服务”。只替换编辑器文件不会更新已安装的服务。
+已经安装服务但将其停止后，编辑器会等待服务启动，避免另开进程争用设备。从 0.5.0 或更早版本升级时，如果界面提示后台版本过旧，请在“后台服务”点击“更新服务”。只替换编辑器文件不会更新已安装的服务。
 
 <a id="readings" name="readings"></a>
 
@@ -167,7 +173,7 @@ DPcoolService.exe  随界面运行的进程或 Windows 服务
 **进程间通信。** 已安装服务使用 `DPcool.Monitor.1`，便携进程使用带唯一后缀的 `DPcool.User.` 管道。消息由 4 字节小端长度和 UTF-8 JSON 组成，请求上限 2 MiB，响应上限 4 MiB。客户端读取响应后回写一个确认字节。管道限制本机访问，客户端核对服务端进程 ID。内部硬件采样由宿主提交，客户端不能借一条普通请求伪造采样。
 
 - `status` 查询读数与状态，`scan` 请求重新检测，`connect` 和 `disconnect` 管理设备，`prefs` 更新后台偏好，`push` 提交播放列表。
-- `tick` 表示采样批次，`frames` 表示成功写入的屏幕帧数，`shown` 表示当前页索引。`revision` 用于判断是否需要返回整份播放列表。检查游戏布局能力时看 `gameLayouts`，不要只看协议版本。
+- `tick` 表示采样批次，`frames` 表示成功写入的屏幕帧数，`shown` 表示当前页索引。`revision` 用于判断是否需要返回整份播放列表。`gameLayouts` 和 `gameClock` 分别标记后台对游戏布局和扩展时钟的支持。单独刷新时钟时只增加 `frames`，不追加传感器历史。
 - 服务安装、更新和卸载由 `Monitor::manage` 启动 `DPcoolService.exe --manage` 处理。后台接收结构化数据，USB 指令由设备模块生成。
 
 <a id="tree" name="tree"></a>
@@ -236,7 +242,7 @@ DPcool/
 | 主题、图层和参数在哪里修改 | [Library.qml](qml/Library.qml)、[Layers.qml](qml/Layers.qml)、[Inspector.qml](qml/Inspector.qml) 调用 `Studio` 修改草稿。设置入口在 [SettingsPanel.qml](qml/SettingsPanel.qml) 与 [MonitorPanel.qml](qml/MonitorPanel.qml) |
 | 指标与画面如何对应 | [layout.h](src/layout.h) 定义数据结构，[layout.cpp](src/layout.cpp) 提供 `catalog`、`preset`、`Page::load`。通用绘制在 [render.cpp](src/render.cpp)，专用布局在 [game.cpp](src/game.cpp) |
 | 哪个进程持有设备 | [monitor.cpp](src/monitor.cpp) 的 `detect` 负责选择服务或便携进程。[Program.cs](service/Program.cs) 选择后台模式，[Setup.cs](service/Setup.cs) 管理服务安装及启动类型 |
-| C# 如何调用 C++ | [Host.cs](service/Host.cs) 通过 P/Invoke 调用 [runtime.cpp](src/runtime.cpp) 导出的 `dpStart`、`dpExchange`、`dpStop`，分别完成初始化、请求或采样处理、释放 |
+| C# 如何调用 C++ | [Host.cs](service/Host.cs) 通过 P/Invoke 调用 [runtime.cpp](src/runtime.cpp) 导出的 `dpStart`、`dpExchange`、`dpClockDelay`、`dpStop`，分别完成初始化、请求或采样处理、时钟刷新与下次唤醒计算、资源释放 |
 | 从哪里取得读数 | [Hardware.cs](service/Hardware.cs) 的 `Read` 和 `Visit` 读取底层硬件。[sensors.cpp](src/sensors.cpp) 的 `Sensors::collect` 合并 Windows、NVML、硬件读数和备用源。[frames.cpp](src/frames.cpp) 单独维护游戏帧时间窗 |
 | USB 写入失败如何追踪 | [device.cpp](src/device.cpp) 中依次查看 `Device::discover`、`Port::setup`、`Device::send` 和 `Port::write`，再检查后台返回的 `status`、`error` 和 `warning` |
 
@@ -308,7 +314,9 @@ DPcool/
 }
 ```
 
-样式编号 `0～5` 依次为大号读数、进度条、数字与标签、圆环仪表、趋势图和横向读数。坐标原点在当前画布左上角。游戏页还保存 `night` 和 `vramAlert`。功耗组件的 `tint`、`mid`、`high`、`peak` 控制分档颜色。
+样式编号 `0～5` 依次为大号读数、进度条、数字与标签、圆环仪表、趋势图和横向读数。坐标原点在当前画布左上角。游戏页还保存 `night`、`vramAlert` 和 `gameClock`。功耗组件的 `tint`、`mid`、`high`、`peak` 控制分档颜色。
+
+`gameClock` 对象的 `date`、`weekday`、`seconds` 和 `year` 均为布尔值，分别控制日期、星期、秒数和年份。只有日期开启时才会显示年份。没有这个对象的旧页面沿用时分格式。编辑器只对未改过的内置游戏草稿启用新默认值，已推送快照和自定义副本保留旧显示方式。
 
 **迁移注意事项**
 
@@ -399,6 +407,10 @@ ctest --test-dir .\build --output-on-failure
 cmake --build .\build --target dp_frame_probe
 .\build\dp_frame_probe.exe --service-status
 ```
+
+**0.5.1 顶栏回归测试**
+
+`core` 覆盖三套主题、四种屏幕方向、时钟开关组合、跨年、闰日、旧配置和独立预览刷新。`layer_interactions` 操作实际开关并检查窄窗口。`service` 使用模拟设备验证 5 秒采样时逐秒刷新、关闭秒数、重启恢复和断开后保持停止。
 
 **0.5.0 验证记录**
 

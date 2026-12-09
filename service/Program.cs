@@ -7,8 +7,8 @@ using System.Diagnostics;
 using System.Security.Principal;
 using System.ServiceProcess;
 [assembly: AssemblyTitle("DPcool background monitor")]
-[assembly: AssemblyVersion("0.5.0.0")]
-[assembly: AssemblyFileVersion("0.5.0.0")]
+[assembly: AssemblyVersion("0.5.1.0")]
+[assembly: AssemblyFileVersion("0.5.1.0")]
 namespace DPcool {
     internal static class Program {
         internal const string ServiceName = "DPcoolMonitor";

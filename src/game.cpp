@@ -9,6 +9,7 @@ namespace dp {
 Page gamePreset(int theme, int rotation) {
     Page p{theme, rotation, {}};
     p.night = theme == GameFps;
+    p.clock = {.date = true, .weekday = true, .seconds = true};
     const bool tall = p.size().width() == 240;
     const int w = p.size().width(), h = p.size().height(), half = w / 2;
     auto add = [&](const QString &key, int style, int x, int y, int width, int height) {
@@ -80,6 +81,7 @@ struct Console {
     QPainter &p;
     const Page &page;
     const Values &v;
+    const QDateTime &now;
     const QColor ink = page.night ? white : black;
     const QColor paper = page.night ? QColor("#191b1b") : QColor("#f4f4f0");
     const QColor plate = page.night ? QColor("#222525") : QColor("#ffffff");
@@ -197,6 +199,57 @@ struct Console {
         hatch(w / 2 - 11, h * .74, 22, 4, muted);
         text(w * .13, h * .828, w * .74, h * .15, capacity(true), 14, ink, Qt::AlignHCenter);
     }
+    void clockBar(double w, double h, const QString &badge, const QString &title, QColor fg) {
+        block(0, 0, w, h, black);
+        auto parts = page.clock.text(now);
+        const int pad = w >= 180 ? 8 : 3;
+        const int timeWidth = parts.seconds.isEmpty() ? 43 : 63;
+        auto dateWidth = [&] { return parts.date.isEmpty() ? 0 : parts.date.size() > 5 ? 71 : 36; };
+        auto groupWidth = [&] {
+            return timeWidth + dateWidth() + (parts.weekday.isEmpty() ? 0 : 25) +
+                   (!parts.date.isEmpty() && !parts.weekday.isEmpty() ? 7 : 0) +
+                   (!parts.date.isEmpty() || !parts.weekday.isEmpty() ? 10 : 0);
+        };
+        // Even the long date fits a 240 px portrait header. Only drop fields on hand-shrunk pieces.
+        const int available = int(w) - 2 * pad;
+        if (groupWidth() > available && parts.date.size() > 5)
+            parts.date = parts.date.right(5);
+        if (groupWidth() > available)
+            parts.weekday.clear();
+        if (groupWidth() > available)
+            parts.date.clear();
+        if (available < timeWidth) {
+            text(pad, 0, available, h, parts.time + parts.seconds, 14, fg, Qt::AlignRight);
+            return;
+        }
+        // Keep the title when four Chinese glyphs fit. Shrink the decoration before the clock.
+        constexpr int titleRoom = 7 + 48 + 5;
+        const int spare = available - groupWidth();
+        const bool showTitle = spare >= 46 + titleRoom;
+        const int room = spare - (showTitle ? titleRoom : 5);
+        const int badgeWidth = room >= 59 + 31 ? 59 : room >= 43 ? qMin(46, room) : 0;
+        const int decor = room - badgeWidth;
+        const int stripes = decor >= 31 ? 23 : decor >= 20 ? 12 : 0;
+        const int right = int(w) - pad - (stripes ? stripes + 8 : 0);
+        const int start = right - groupWidth();
+        if (badgeWidth) {
+            tag(pad, 3, badgeWidth, h - 6, badge, yellow, black);
+            const int x = pad + badgeWidth + 7;
+            if (showTitle)
+                text(x, 0, start - x - 5, h, title, 12, white);
+        }
+        if (stripes)
+            hatch(w - pad - stripes, h / 2 - 5, stripes, 10, white);
+        const QColor secondary("#c7cdc9");
+        if (!parts.date.isEmpty())
+            text(start, 0, dateWidth(), h, parts.date, 12, secondary);
+        if (!parts.weekday.isEmpty())
+            text(right - timeWidth - 35, 0, 25, h, parts.weekday, 12, secondary);
+        // Reserve fixed digit columns so adjacent labels never move as the time changes.
+        text(right - timeWidth, 0, 43, h, parts.time, 14, fg, Qt::AlignRight);
+        if (!parts.seconds.isEmpty())
+            text(right - 19, 0, 19, h, parts.seconds, 12, fg, Qt::AlignRight);
+    }
     void cell(const Piece &e, const Piece &base, bool footer) {
         const double w = e.box.width(), h = e.box.height();
         const QString k = e.key;
@@ -211,11 +264,8 @@ struct Console {
                                                : ink;
         const auto name = [&](QString fallback) { return e.label.isEmpty() ? fallback : e.label; };
         if (base.key == "clock") {
-            block(0, 0, w, h, black);
-            tag(8, 3, 59, h - 6, grid ? "// GAME" : hardware ? "// SYS" : "// FPS", yellow, black);
-            text(74, 0, w - 171, h, name(grid ? "游戏监控" : hardware ? "硬件全览" : "帧率监控"), 12, white);
-            text(w - 93, 0, 54, h, amount(k), 14, fg, Qt::AlignRight);
-            hatch(w - 31, h / 2 - 5, 23, 10, white);
+            clockBar(w, h, grid ? "// GAME" : hardware ? "// SYS" : "// FPS",
+                     name(grid ? "游戏监控" : hardware ? "硬件全览" : "帧率监控"), fg);
         } else if (footer || k == "gpu.free" || k == "ram.free") {
             const QColor bg = warn ? yellow : dark ? black : footer ? paper : track;
             const QColor color = warn ? black : fg;
@@ -337,7 +387,8 @@ struct Console {
 };
 } // namespace
 
-bool paintGameCell(QPainter &p, const Page &page, const Piece &e, const Page &pattern, const Values &v) {
+bool paintGameCell(QPainter &p, const Page &page, const Piece &e, const Page &pattern, const Values &v,
+                   const QDateTime &now) {
     if (e.slot < 0 || e.slot >= pattern.items.size())
         return false;
     const Piece &base = pattern.items.at(e.slot);
@@ -348,7 +399,7 @@ bool paintGameCell(QPainter &p, const Page &page, const Piece &e, const Page &pa
     p.save();
     p.translate(e.box.topLeft());
     p.setClipRect(QRect(QPoint(), e.box.size()), Qt::IntersectClip);
-    Console{p, page, v}.cell(e, base, lower);
+    Console{p, page, v, now}.cell(e, base, lower);
     p.restore();
     return true;
 }

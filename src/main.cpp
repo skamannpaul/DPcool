@@ -64,7 +64,7 @@ void gameSheet(const QString &dir) {
     painter.setFont(font);
     painter.setPen(QColor("#cdced6"));
     painter.drawText(
-        24, 599, "DPcool  0.5    /    320 × 240    /    模拟数据　　　 上排为日间模式， 下排为夜间模式与显存预警");
+        24, 599, "DPcool  0.5.1    /    320 × 240    /    模拟数据　　　 上排为日间模式， 下排为夜间模式与显存预警");
     painter.end();
     sheet.save(dir + "/game-layouts.png");
 }
@@ -86,7 +86,7 @@ void previewSheet(const QString &dir, int angle) {
     title("DPcool", 24, 65, 34, QColor("#ccb1ff"));
     title("水冷屏主题", 24, 111, 26, Qt::white);
     title(portrait ? "240 × 320" : "320 × 240", 24, 161, 18, QColor("#c1becd"));
-    title("v0.5   /   高负载模拟", 24, 195, 15, QColor("#b7b6c7"));
+    title("v0.5.1   /   高负载模拟", 24, 195, 15, QColor("#b7b6c7"));
     History h;
     Values v;
     for (int i = -29; i <= 0; i++) {
@@ -157,7 +157,7 @@ int main(int argc, char **argv) {
     QApplication app(argc, argv);
     app.setOrganizationName("DPcool");
     app.setApplicationName("DPcool");
-    app.setApplicationVersion("0.5.0");
+    app.setApplicationVersion("0.5.1");
     app.setWindowIcon(QIcon(QPixmap::fromImage(logo(128))));
     QFont font("Microsoft YaHei UI");
     font.setPixelSize(14);
@@ -262,6 +262,7 @@ int main(int argc, char **argv) {
                 data["independent"] = !studio.ui()["fallback"].toBool();
                 data["online"] = studio.ui()["online"].toBool();
                 data["gameLayouts"] = !studio.ui()["needsUpdate"].toBool() && data["online"].toBool();
+                data["gameClock"] = studio.ui()["clockSupported"].toBool();
                 data["service"] = studio.ui()["installed"].toBool();
                 data["info"] = studio.ui()["sensorInfo"].toString();
                 data["available"] = studio.stats()["available"].toInt();

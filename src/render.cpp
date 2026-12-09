@@ -409,13 +409,13 @@ bool usesPresetGroups(const Page &page) {
     });
 }
 } // namespace
-void drawPage(QPainter &p, const Page &page, const Values &v, const History &history) {
+void drawPage(QPainter &p, const Page &page, const Values &v, const History &history, const QDateTime &now) {
     if (gameTheme(page.theme)) {
         const auto pattern = gamePreset(page.theme, page.rotation);
         p.fillRect(QRect(QPoint(), page.size()), QColor(page.night ? "#191b1b" : "#f4f4f0"));
         p.setRenderHints(QPainter::Antialiasing | QPainter::TextAntialiasing);
         for (const auto &e : page.items)
-            if (!e.hidden && !paintGameCell(p, page, e, pattern, v))
+            if (!e.hidden && !paintGameCell(p, page, e, pattern, v, now))
                 paintPiece(p, e, page.night ? NightEight : PaperEight, v, history, false);
         return;
     }
@@ -429,10 +429,10 @@ void drawPage(QPainter &p, const Page &page, const Values &v, const History &his
         if (!e.hidden)
             paintPiece(p, e, page.theme, v, history, grouped);
 }
-QImage render(const Page &page, const Values &v, const History &history) {
+QImage render(const Page &page, const Values &v, const History &history, const QDateTime &now) {
     QImage img(page.size(), QImage::Format_RGB32);
     QPainter p(&img);
-    drawPage(p, page, v, history);
+    drawPage(p, page, v, history, now);
     p.end();
     return img.convertToFormat(QImage::Format_RGB16, Qt::AvoidDither);
 }

@@ -101,6 +101,53 @@ Rectangle {
                         }
                     }
                 }
+                RowLayout {
+                    visible: pane.s.hasGameClock && !pane.s.inspecting
+                    Layout.fillWidth: true
+                    Toggle {
+                        objectName: "clockDate"
+                        text: pane.width < 260 ? "日期" : "顶栏日期"
+                        value: pane.s.clockDate
+                        onClicked: backend.change("clockDate", !value)
+                    }
+                    Item { Layout.fillWidth: true }
+                    Choice {
+                        objectName: "clockFormat"
+                        Accessible.name: "日期格式"
+                        Layout.preferredWidth: 114
+                        implicitHeight: 32
+                        model: ["月-日", "年-月-日"]
+                        chosenIndex: pane.s.clockYear ? 1 : 0
+                        enabled: pane.s.clockDate
+                        opacity: enabled ? 1 : 0.5
+                        onActivated: i => backend.change("clockYear", i === 1)
+                    }
+                }
+                RowLayout {
+                    visible: pane.s.hasGameClock && !pane.s.inspecting
+                    Layout.fillWidth: true
+                    Toggle {
+                        objectName: "clockWeekday"
+                        text: pane.width < 260 ? "星期" : "显示星期"
+                        value: pane.s.clockWeekday
+                        onClicked: backend.change("clockWeekday", !value)
+                    }
+                    Item { Layout.fillWidth: true }
+                    Toggle {
+                        objectName: "clockSeconds"
+                        text: pane.width < 260 ? "秒数" : "显示秒数"
+                        value: pane.s.clockSeconds
+                        onClicked: backend.change("clockSeconds", !value)
+                    }
+                }
+                Text {
+                    visible: pane.s.clockUpdate && !pane.s.inspecting
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    text: "请在设置 → 后台服务中更新服务，再推送新的顶栏时间格式。"
+                    color: "#f4c37d"
+                    font.pixelSize: 12
+                }
                 Text {
                     visible: pane.s.needsFrames || pane.s.needsUpdate
                     Layout.fillWidth: true
@@ -125,7 +172,7 @@ Rectangle {
                 }
                 Text {
                     visible: pane.s.index >= 0
-                    text: pane.live.numbers[pane.s.metric] || "—"
+                    text: pane.s.clockSelected ? backend.clockReading : pane.live.numbers[pane.s.metric] || "—"
                     font.family: "Segoe UI"
                     font.weight: Font.DemiBold
                     font.pixelSize: 15
