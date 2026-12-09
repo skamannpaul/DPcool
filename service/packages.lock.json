@@ -1,0 +1,74 @@
+[
+  {
+    "id": "librehardwaremonitorlib",
+    "version": "0.9.6",
+    "sha256": "60DB5E0D9135F4658B385CAE139D3B9EAEAC0A8E867D322D20B5DBE4C4039197",
+    "entry": "runtimes/win-x64/lib/net472/LibreHardwareMonitorLib.dll"
+  },
+  {
+    "id": "diskinfotoolkit",
+    "version": "1.1.2",
+    "sha256": "A997F0B3701E20B2AB9296E07EE4F74F877E75015277FB6BD314ADE1E2C4DB13",
+    "entry": "lib/net472/DiskInfoToolkit.dll"
+  },
+  {
+    "id": "hidsharp",
+    "version": "2.6.4",
+    "sha256": "CF55D4B4D7B42DC1D8496B7B592BA00D1ECD48A70BC07BD8DABD3E9976D108E7",
+    "entry": "lib/net35/HidSharp.dll"
+  },
+  {
+    "id": "ramspdtoolkit-ndd",
+    "version": "1.4.2",
+    "sha256": "57C893824A68C71538055F242586616D4205A671C300897C21B2A6F88270CE64",
+    "entry": "lib/net472/RAMSPDToolkit-NDD.dll"
+  },
+  {
+    "id": "system.memory",
+    "version": "4.6.3",
+    "sha256": "26078AEB758C9AE985E8BF851F973026061DA6A5EB4837204D0C2D2204C72955",
+    "entry": "lib/net462/System.Memory.dll"
+  },
+  {
+    "id": "system.threading.accesscontrol",
+    "version": "10.0.3",
+    "sha256": "9F4F28238E13C6CC47B789A4A1D5647997747594DFCFD45C1526F9B671CDE073",
+    "entry": "lib/net462/System.Threading.AccessControl.dll"
+  },
+  {
+    "id": "system.buffers",
+    "version": "4.6.1",
+    "sha256": "B00451E91D016FBEC091AD1E361F3A7015E1D91D4047F7E48A74455B2A673D79",
+    "entry": "lib/net462/System.Buffers.dll"
+  },
+  {
+    "id": "system.runtime.compilerservices.unsafe",
+    "version": "6.1.2",
+    "sha256": "5F6A7F53AF3465F92BEB6DA873EBE0E496206C313313B98BADEE4355A6B25937",
+    "entry": "lib/net462/System.Runtime.CompilerServices.Unsafe.dll"
+  },
+  {
+    "id": "system.numerics.vectors",
+    "version": "4.6.1",
+    "sha256": "2BC500A86DCB02F2032D6D877F9E2D6E9E4A79080E57239B4198679D4031F2C7",
+    "entry": "lib/net462/System.Numerics.Vectors.dll"
+  },
+  {
+    "id": "blacksharp.core",
+    "version": "1.0.7",
+    "sha256": "4F713FE18EE7C85A7C49F28309ADAA815714333326AA81FD4D4A81619ECAA0AB",
+    "entry": "lib/net472/BlackSharp.Core.dll"
+  },
+  {
+    "id": "system.security.accesscontrol",
+    "version": "6.0.0",
+    "sha256": "A8EC961016CDAF7123C92F9EB451BCFF331BB8F8C0F8EF9D8BBD7B24FF42C728",
+    "entry": "runtimes/win/lib/net461/System.Security.AccessControl.dll"
+  },
+  {
+    "id": "system.security.principal.windows",
+    "version": "5.0.0",
+    "sha256": "081390C25F6F78592B28ADA853C24514488A221FE9F9A24EFAAF5373643FF3D6",
+    "entry": "lib/net461/System.Security.Principal.Windows.dll"
+  }
+]

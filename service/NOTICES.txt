@@ -1,0 +1,16 @@
+DPcool sensor dependencies
+These assemblies are distributed unmodified. Package versions and SHA-256 hashes are in packages.lock.json.
+The following source is available under the Mozilla Public License 2.0 (see MPL-2.0.txt):
+LibreHardwareMonitorLib 0.9.6, LibreHardwareMonitor contributors
+https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/tree/3d331e3370efb858411f19511373eff65a218701
+DiskInfoToolkit 1.1.2, Florian K.
+https://github.com/Blacktempel/DiskInfoToolkit/tree/25319eae5781e75bcf141e844ceab2afe94d40ea
+RAMSPDToolkit-NDD 1.4.2, Florian K.
+https://github.com/Blacktempel/RAMSPDToolkit/tree/3b47b960e0830fef344624ad5e389675d5f0a1ce
+BlackSharp.Core 1.0.7, Florian K.
+https://github.com/Blacktempel/BlackSharp/tree/c70b735c6cec123ee8a046ac4a0bc6c606f52cf0
+
+HidSharp 2.6.4, James Bellinger. See hidsharp-LICENSE.txt.
+System.* packages, copyright Microsoft Corporation and contributors. MIT license, see system.security.accesscontrol-LICENSE.TXT and accompanying third-party notices.
+Windows supplies System.Management via the .NET Framework.
+PawnIO and NVIDIA drivers are external system components. No kernel driver is bundled or installed by this application.
